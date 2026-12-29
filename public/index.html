@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>While You Slept — a night desk on a Fly.io Sprite</title>
+<meta name="description" content="A personal agent on a Fly.io Sprite that checks, through Sprites connectors, what started waiting on you while you were away, and remembers what you promised." />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style>
+@font-face { font-family: "Fraunces"; src: url("/fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("/fonts/fraunces-italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/fonts/geistmono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Comic Neue"; src: url("/fonts/comicneue-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+:root {
+  --paper: #f3efe6;
+  --paper-2: #eae4d6;
+  --ink: #1c2230;
+  --ink-2: #4a5163;
+  --night: #161c2b;
+  --night-2: #1f273a;
+  --line: rgba(28, 34, 48, 0.14);
+  --amber: #d98b2b;
+  --amber-soft: #f4d7a8;
+  --pine: #2f5d50;
+  --red: #a33a32;
+  --serif: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+button { font: inherit; cursor: pointer; }
+a { color: inherit; }
+
+.night {
+  background: radial-gradient(1200px 500px at 80% -10%, #2a3450 0%, var(--night) 55%);
+  color: #efe9dc;
+  position: relative;
+  overflow: hidden;
+}
+.stars { position: absolute; inset: 0; pointer-events: none; opacity: .8; }
+.top { max-width: 1180px; margin: 0 auto; padding: 22px 28px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; position: relative; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.mark { width: 34px; height: 34px; }
+.brand b { font-family: var(--serif); font-weight: 500; font-size: 20px; letter-spacing: -0.01em; }
+.brand span { display: block; font-size: 12px; color: #b9b3a6; letter-spacing: .02em; }
+.top-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pill { font-family: var(--mono); font-size: 11px; letter-spacing: .04em; padding: 5px 9px; border-radius: 999px; border: 1px solid rgba(239,233,220,.22); color: #e6dfd0; }
+.pill.live { border-color: rgba(120, 200, 160, .6); color: #bfe8cf; }
+.pill.off { border-color: rgba(230, 160, 120, .55); color: #f0c7a8; }
+
+.hero { max-width: 1180px; margin: 0 auto; padding: 54px 28px 46px; position: relative; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, .7fr); gap: 40px; align-items: end; }
+.kicker { font-family: var(--mono); font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: #d9a45c; margin: 0 0 14px; }
+h1 { font-family: var(--serif); font-weight: 420; font-size: clamp(34px, 5.2vw, 64px); line-height: 1.02; letter-spacing: -0.025em; margin: 0; max-width: 16ch; }
+h1 em { font-style: italic; color: #f1c27d; }
+.startwith { margin: 18px 0 0; font-family: var(--serif); font-style: italic; font-size: clamp(18px, 2vw, 24px); color: #d9d1c2; max-width: 40ch; }
+.startwith b { font-style: normal; font-weight: 500; color: #f1c27d; }
+.hero-actions { display: flex; gap: 10px; margin-top: 28px; flex-wrap: wrap; }
+.btn { border-radius: 999px; padding: 11px 18px; border: 1px solid transparent; font-weight: 560; font-size: 14px; transition: transform .15s ease, background .15s ease; }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: #f1c27d; color: #1b1a16; }
+.btn.primary:hover { background: #f6d09a; }
+.btn.ghost { background: transparent; color: #efe9dc; border-color: rgba(239,233,220,.3); }
+.btn.ghost:hover { border-color: rgba(239,233,220,.7); }
+.btn[disabled] { opacity: .55; cursor: progress; }
+.clock { border-left: 1px solid rgba(239,233,220,.18); padding-left: 22px; }
+.clock .t { font-family: var(--serif); font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.clock .d { color: #b9b3a6; font-size: 13px; margin-top: 6px; }
+.clock dl { margin: 18px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.clock dt { color: #9f9a8e; }
+.clock dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+main { max-width: 1180px; margin: 0 auto; padding: 28px 28px 60px; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, .75fr); gap: 28px; }
+section h2 { font-family: var(--serif); font-weight: 480; font-size: 26px; letter-spacing: -0.015em; margin: 0; }
+.sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.sec-head .meta { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); }
+
+.note { background: #fffdf8; border: 1px solid var(--line); border-left: 3px solid var(--amber); padding: 14px 16px; margin-bottom: 18px; }
+.note p { margin: 0; font-family: var(--serif); font-size: 19px; line-height: 1.35; }
+.note small { display: block; margin-top: 6px; color: var(--ink-2); font-family: var(--mono); font-size: 11px; }
+
+.list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.item { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; padding: 16px 4px; border-bottom: 1px solid var(--line); align-items: start; }
+.rank { font-family: var(--serif); font-size: 26px; color: #9a917f; font-variant-numeric: tabular-nums; line-height: 1; padding-top: 2px; }
+.item h3 { margin: 0; font-size: 16.5px; font-weight: 560; letter-spacing: -0.005em; }
+.item h3 a { text-decoration: none; border-bottom: 1px solid transparent; }
+.item h3 a:hover { border-bottom-color: currentColor; }
+.where { font-family: var(--mono); font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); }
+.tag.new { background: #1c2230; color: #f3efe6; }
+.tag.review { background: #f6e2c4; color: #6b4410; }
+.tag.promised { background: #dce8e2; color: #234a3e; }
+.item-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.mini { font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); white-space: nowrap; }
+.mini:hover { background: var(--paper-2); }
+.empty { padding: 28px 4px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+
+.side { display: flex; flex-direction: column; gap: 26px; }
+.panel h2 { font-size: 20px; margin-bottom: 10px; }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 10px; }
+.kv .s { font-family: var(--mono); font-size: 11.5px; }
+.s.live { color: var(--pine); }
+.s.bad { color: var(--red); }
+.s.muted { color: var(--ink-2); }
+.evidence { font-family: var(--mono); font-size: 11.5px; border-top: 1px solid var(--line); }
+.evidence div { display: grid; grid-template-columns: 38px minmax(0, 1fr) 52px; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.evidence .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ok { color: var(--pine); } .bad { color: var(--red); }
+.promise { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13.5px; }
+.promise .st { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.small { font-size: 12.5px; color: var(--ink-2); }
+footer { max-width: 1180px; margin: 0 auto; padding: 0 28px 40px; color: var(--ink-2); font-size: 12.5px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* Ugly sweater mode: deliberately, gloriously tacky */
+body.sweater { background: #0f7a2e; color: #fff7d6; background-image:
+  repeating-linear-gradient(0deg, rgba(255,255,255,.06) 0 6px, transparent 6px 12px),
+  repeating-linear-gradient(90deg, rgba(0,0,0,.06) 0 6px, transparent 6px 12px); }
+body.sweater .night { background: repeating-linear-gradient(45deg, #c4121a 0 22px, #0f7a2e 22px 44px, #f4f0e6 44px 50px, #0f7a2e 50px 72px); }
+body.sweater h1, body.sweater .brand b, body.sweater section h2 { font-family: "Comic Neue", "Comic Sans MS", cursive; color: #fff200; text-shadow: 2px 2px 0 #c4121a, 4px 4px 0 #1b1b1b; }
+body.sweater h1 em { color: #ff4fd8; }
+body.sweater main { background: transparent; }
+body.sweater .note { background: #ff4fd8; border: 4px dotted #fff200; color: #1b1b1b; }
+body.sweater .item { border-bottom: 3px dashed #fff200; }
+body.sweater .rank { color: #fff200; }
+body.sweater .where, body.sweater .small, body.sweater .sec-head .meta, body.sweater footer { color: #fff7d6; }
+body.sweater .tag { background: #fff200; color: #c4121a; font-weight: 700; }
+body.sweater .mini { background: #fff200; border-color: #c4121a; }
+body.sweater .startwith, body.sweater .startwith b { color: #fff200; font-family: "Comic Neue", cursive; }
+body.sweater .btn.primary { background: #ff4fd8; color: #fff200; border: 3px solid #fff200; }
+.garland { display: none; }
+body.sweater .garland { display: block; text-align: center; font-size: 26px; letter-spacing: 10px; padding: 6px 0; background: #fff200; color: #c4121a; }
+
+@media (max-width: 560px) {
+  .top { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .top-actions { justify-content: flex-start; }
+  .brand span { max-width: 26ch; }
+}
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; padding-top: 36px; }
+  .clock { border-left: 0; padding-left: 0; border-top: 1px solid rgba(239,233,220,.18); padding-top: 16px; }
+  main { grid-template-columns: 1fr; }
+  .item { grid-template-columns: 32px minmax(0, 1fr); }
+  .item-actions { grid-column: 2; flex-direction: row; flex-wrap: wrap; }
+  .top { align-items: flex-start; }
+}
+</style>
+</head>
+<body>
+<div class="garland" aria-hidden="true">★ ❄ ● ★ ❄ ● ★ ❄ ● ★ ❄ ● ★ ❄ ● ★</div>
+<header class="night">
+  <svg class="stars" aria-hidden="true" viewBox="0 0 1200 400" preserveAspectRatio="none">
+    <g fill="#efe9dc">
+      <circle cx="80" cy="60" r="1.2" opacity=".7"/><circle cx="210" cy="120" r=".9" opacity=".5"/><circle cx="340" cy="40" r="1.3" opacity=".8"/>
+      <circle cx="520" cy="90" r=".8" opacity=".5"/><circle cx="690" cy="50" r="1.1" opacity=".7"/><circle cx="860" cy="130" r=".9" opacity=".6"/>
+      <circle cx="1010" cy="70" r="1.4" opacity=".8"/><circle cx="1130" cy="160" r=".8" opacity=".5"/><circle cx="150" cy="230" r=".8" opacity=".4"/>
+      <circle cx="960" cy="250" r="1" opacity=".5"/><circle cx="600" cy="200" r=".7" opacity=".4"/>
+    </g>
+    <circle cx="1060" cy="110" r="26" fill="#f1c27d" opacity=".9"/>
+    <circle cx="1071" cy="102" r="24" fill="#1a2133"/>
+  </svg>
+  <div class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="9" fill="#f1c27d"/><path d="M25 9a11 11 0 1 0 6 20 9 9 0 0 1-6-20z" fill="#1a2133"/></svg>
+      <div><b>While You Slept</b><span>a night desk that lives on a Fly.io Sprite</span></div>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="runtimePill">checking runtime…</span>
+      <button class="btn ghost" id="sweaterBtn" type="button" aria-pressed="false">Ugly sweater</button>
+    </div>
+  </div>
+  <div class="hero">
+    <div>
+      <p class="kicker" id="kicker">Morning brief</p>
+      <h1 id="headline">Let’s see what started <em>waiting on you</em>.</h1>
+      <p class="startwith" id="startWith"></p>
+      <div class="hero-actions">
+        <button class="btn primary" id="sweepBtn" type="button">Run the sweep now</button>
+        <button class="btn ghost" id="proveBtn" type="button">Prove the connectors</button>
+      </div>
+    </div>
+    <div class="clock">
+      <div class="t" id="clockT">--:--</div>
+      <div class="d" id="clockD"></div>
+      <dl>
+        <dt>Last sweep</dt><dd id="lastSweep">never</dd>
+        <dt>Sweeps kept on disk</dt><dd id="sweepCount">0</dd>
+        <dt>Nightly sweep</dt><dd id="sched">off</dd>
+      </dl>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="sec-head"><h2>Waiting on you</h2><span class="meta" id="listMeta"></span></div>
+    <div class="note" id="noteBox" hidden><p id="noteText"></p><small id="noteSrc"></small></div>
+    <div class="list" id="list"><div class="empty">No sweep yet. Press “Run the sweep now”.</div></div>
+    <div id="clearedBox"></div>
+  </section>
+  <aside class="side">
+    <div class="panel">
+      <h2>Connectors</h2>
+      <div class="kv" id="connectors"><span class="small">checking…</span></div>
+      <p class="small" style="margin-top:8px">Keys stay in the Sprites gateway. This Sprite only knows each connector’s gateway URL.</p>
+    </div>
+    <div class="panel">
+      <h2>Evidence</h2>
+      <div class="evidence" id="evidence"><div><span></span><span class="path">No calls yet.</span><span></span></div></div>
+    </div>
+    <div class="panel">
+      <h2>Promises</h2>
+      <div id="promises"><p class="small">Nothing promised yet. Use “I’ll handle it” on an item and the next sweeps check whether you did.</p></div>
+    </div>
+    <div class="panel">
+      <h2>Key audit</h2>
+      <div id="audit" class="small">Runs with every sweep.</div>
+    </div>
+  </aside>
+</main>
+<footer>
+  <span>Built for Fly.io Hack-mas 2026 · runs on a Sprite · reads through Sprites connectors</span>
+  <span><a href="/api/health">/api/health</a> · <a href="/api/prove">/api/prove</a> · <a href="/api/connectors">/api/connectors</a></span>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtTime = (iso) => iso ? new Date(iso).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "never";
+
+function tickClock() {
+  const d = new Date();
+  $("clockT").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("clockD").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+}
+setInterval(tickClock, 15000); tickClock();
+
+function kindLabel(k) { return { review: "review requested", assigned: "assigned to you", mention: "mentioned you", box: "changed in Box" }[k] || k; }
+
+function renderSweep(s) {
+  if (!s) return;
+  $("headline").textContent = s.headline;
+  const sw = $("startWith");
+  if (s.startWith) { sw.innerHTML = 'Start with <b>' + esc(s.startWith.title) + '</b> <span style="opacity:.7">· ' + esc(s.startWith.repo) + '</span>'; } else { sw.textContent = ''; }
+  $("kicker").textContent = (s.sources?.github?.state === "demo") ? "Demo data · not a connector result" : "Morning brief · " + fmtTime(s.finishedAt);
+  $("lastSweep").textContent = fmtTime(s.finishedAt) + " · " + s.trigger;
+  if (s.note) { $("noteBox").hidden = false; $("noteText").textContent = s.note; $("noteSrc").textContent = "written by " + s.noteSource; }
+  else { $("noteBox").hidden = true; }
+  $("listMeta").textContent = s.counts ? `${s.counts.total} open · ${s.counts.new} new · ${s.counts.cleared} cleared` : "";
+  const list = $("list");
+  if (!s.items?.length) list.innerHTML = '<div class="empty">Nothing is waiting on you right now.</div>';
+  else list.innerHTML = s.items.map((it, i) => `
+    <article class="item">
+      <div class="rank">${String(i + 1).padStart(2, "0")}</div>
+      <div>
+        <h3>${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title)}</h3>
+        <div class="where">${esc(it.repo)}${it.number ? " #" + it.number : ""}${it.author ? " · " + esc(it.author) : ""}${it.source === "demo" ? " · demo" : ""}</div>
+        <div class="tags">
+          ${it.change === "new" ? '<span class="tag new">new</span>' : ""}
+          <span class="tag ${it.kind === "review" ? "review" : ""}">${esc(kindLabel(it.kind))}</span>
+          ${it.promised ? '<span class="tag promised">promised</span>' : ""}
+          ${(it.reasons || []).filter(r => !/blocked on your review|assigned to you|mentioned|changed in Box/.test(r)).map(r => `<span class="tag">${esc(r)}</span>`).join("")}
+        </div>
+      </div>
+      <div class="item-actions">
+        ${it.number ? `<button class="mini" data-promise='${esc(JSON.stringify({ repo: it.repo, number: it.number, title: it.title, url: it.url }))}'>I’ll handle it</button>` : ""}
+        <button class="mini" data-decide="later" data-key="${esc(it.key)}">Later</button>
+        <button class="mini" data-decide="dismissed" data-key="${esc(it.key)}">Dismiss</button>
+      </div>
+    </article>`).join("");
+  $("clearedBox").innerHTML = s.cleared?.length ? `<p class="small" style="margin-top:14px">Cleared since the last sweep: ${s.cleared.map(c => esc(c.title)).join(" · ")}</p>` : "";
+  renderEvidence(s.evidence || []);
+  renderPromises(s.promises || []);
+  if (s.audit) {
+    const a = s.audit;
+    $("audit").innerHTML = `<span class="${a.clean ? "ok" : "bad"}">${a.clean ? "No provider tokens found" : a.findings.length + " possible token(s) found"}</span><br>Checked ${a.checked.envVars} environment variables and ${a.checked.files} files for token shapes.`;
+  }
+}
+
+function renderEvidence(calls) {
+  $("evidence").innerHTML = calls.length ? calls.slice(0, 12).map(c => `<div><span class="${c.status >= 200 && c.status < 300 ? "ok" : "bad"}">${c.status || "ERR"}</span><span class="path" title="${esc(c.path)}">${esc(c.provider)} ${esc(c.path)}</span><span>${c.ms} ms</span></div>`).join("") : '<div><span></span><span class="path">No calls yet.</span><span></span></div>';
+}
+
+function renderPromises(ps) {
+  $("promises").innerHTML = ps.length ? ps.map(p => `<div class="promise"><span class="st ${p.status === "kept" ? "ok" : p.status === "overdue" ? "bad" : ""}">${esc(p.status)}</span><br>${esc(p.title)}<br><span class="small">${esc(p.repo)} #${p.number}${p.due_at ? " · due " + fmtTime(p.due_at) : ""}</span></div>`).join("") : '<p class="small">Nothing promised yet. Use “I’ll handle it” on an item and the next sweeps check whether you did.</p>';
+}
+
+async function loadConnectors() {
+  const r = await (await fetch("/api/connectors")).json();
+  const c = r.connectors || [];
+  $("connectors").innerHTML = c.map(x => `<span>${esc(x.provider)}</span><span class="s ${x.connected ? "live" : "muted"}">${x.connected ? "connected · " + esc(x.generation) : "not connected"}</span>`).join("");
+  const any = c.some(x => x.connected);
+  const pill = $("runtimePill");
+  pill.textContent = any ? "Sprite · connector live" : "no connector reachable";
+  pill.className = "pill " + (any ? "live" : "off");
+}
+
+async function loadLatest() {
+  const r = await (await fetch("/api/latest")).json();
+  $("sweepCount").textContent = r.history?.length ?? 0;
+  const sch = r.schedule || {};
+  $("sched").textContent = sch.enabled ? (sch.everyHours ? "every " + sch.everyHours + " h" : "nightly") : "on wake / manual";
+  if (r.latest) renderSweep(r.latest); else renderPromises(r.promises || []);
+  if (r.history?.length) $("sweepCount").textContent = r.history.length + (r.history.length === 14 ? "+" : "");
+}
+
+$("sweepBtn").onclick = async () => {
+  const b = $("sweepBtn"); b.disabled = true; b.textContent = "Sweeping…";
+  try { const r = await (await fetch("/api/sweep", { method: "POST" })).json(); if (r.sweep) renderSweep(r.sweep); await loadLatest(); await loadConnectors(); }
+  finally { b.disabled = false; b.textContent = "Run the sweep now"; }
+};
+
+$("proveBtn").onclick = async () => {
+  const b = $("proveBtn"); b.disabled = true; b.textContent = "Calling gateways…";
+  try {
+    const r = await (await fetch("/api/prove")).json();
+    renderEvidence(r.recentCalls || []);
+    const lines = r.proof.map(p => {
+      if (!p.connected) return p.provider + ': not connected';
+      if (!p.ok) return p.provider + ': ' + p.error;
+      const sh = p.shows || {};
+      const detail = p.provider === 'github' ? 'signed in as ' + sh.login : 'root folder “' + sh.folder + '” with ' + sh.items + ' items';
+      return p.provider + ' answered through the connector in ' + p.ms + ' ms, ' + detail;
+    });
+    $("noteBox").hidden = false; $("noteText").textContent = lines.join("  —  "); $("noteSrc").textContent = "live proof · " + new Date(r.at).toLocaleTimeString();
+  } finally { b.disabled = false; b.textContent = "Prove the connectors"; }
+};
+
+document.addEventListener("click", async (e) => {
+  const d = e.target.closest("[data-decide]");
+  if (d) { await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: d.dataset.key, decision: d.dataset.decide }) }); $("sweepBtn").click(); }
+  const p = e.target.closest("[data-promise]");
+  if (p) { const data = JSON.parse(p.dataset.promise); await fetch("/api/promise", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...data, dueInHours: 24 }) }); $("sweepBtn").click(); }
+});
+
+$("sweaterBtn").onclick = () => {
+  const on = document.body.classList.toggle("sweater");
+  $("sweaterBtn").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("wys-sweater", on ? "1" : "0"); } catch {}
+};
+try { if (localStorage.getItem("wys-sweater") === "1") { document.body.classList.add("sweater"); $("sweaterBtn").setAttribute("aria-pressed", "true"); } } catch {}
+
+loadConnectors(); loadLatest();
+</script>
+</body>
+</html>
