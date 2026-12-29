@@ -7,7 +7,7 @@
   "description": "A personal night-desk agent on a Fly.io Sprite. It checks GitHub and Box through Sprites connectors for what started waiting on you, remembers what you promised, and keeps every sweep on the Sprite's disk.",
   "scripts": {
     "start": "node src/server.mjs",
-    "test": "node tests/smoke.mjs"
+    "test": "node tests/smoke.mjs && node tests/public.mjs"
   },
   "engines": { "node": ">=22.5.0" }
 }

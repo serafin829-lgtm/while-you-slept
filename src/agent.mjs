@@ -11,7 +11,7 @@
  *      The model only writes prose from facts already computed; it never decides priority.
  *   6. Save everything to SQLite on the durable disk.
  */
-import { auditKeys } from "./connectors.mjs";
+import { auditKeys, isPublicRepo, validRepo } from "./connectors.mjs";
 import { join } from "node:path";
 
 const HOUR = 3600_000;
@@ -43,7 +43,8 @@ export function scoreItem(item, now = Date.now()) {
 }
 
 export class Agent {
-  constructor({ registry, store, mode = process.env.WYS_MODE || "live", appDir }) {
+  constructor({ registry, store, mode = process.env.WYS_MODE || "live", appDir, publicDemo = false }) {
+    this.publicDemo = publicDemo;
     this.registry = registry;
     this.store = store;
     this.mode = mode; // "live" never substitutes sample data; "demo" is explicit and labelled
@@ -77,7 +78,9 @@ export class Agent {
     }
 
     // ---- Box
-    try {
+    if (this.publicDemo) {
+      sources.box = { state: "disabled", detail: "Box files are not shown in the public demo" };
+    } else try {
       const box = await this.#box(now);
       items.push(...box.items);
       sources.box = { state: box.state, calls: box.calls };
@@ -94,10 +97,10 @@ export class Agent {
     }
 
     // ---- promises
-    const promises = await this.#checkPromises(login, sources.github.state);
+    const promises = this.publicDemo ? [] : await this.#checkPromises(login, sources.github.state);
 
     // ---- decisions remembered on disk
-    const decisions = this.store.decisions();
+    const decisions = this.publicDemo ? {} : this.store.decisions();
     for (const it of items) {
       const d = decisions[it.key];
       if (d) { it.decision = d.decision; it.decisionNote = d.note; }
@@ -107,7 +110,8 @@ export class Agent {
     }
 
     // ---- diff against previous sweep
-    const prev = this.store.latestSweep();
+    let prev = this.store.latestSweep();
+    if (this.publicDemo && prev && !(await this.canShow(prev))) prev = null;
     const prevKeys = new Map((prev?.items || []).map((i) => [i.key, i]));
     const curKeys = new Set(items.map((i) => i.key));
     for (const it of items) it.change = prevKeys.has(it.key) ? "still" : prev ? "new" : "first";
@@ -119,7 +123,7 @@ export class Agent {
     const headline = this.#headline(visible, cleared, prev, sources);
     let note = null;
     let noteSource = "deterministic";
-    const or = await this.registry.resolve("openrouter");
+    const or = this.publicDemo ? { connected: false } : await this.registry.resolve("openrouter");
     if (or.connected && sources.github.state === "live") {
       try {
         note = await this.#modelNote(headline, visible.slice(0, 6));
@@ -128,11 +132,20 @@ export class Agent {
         notes.push("OpenRouter connector call failed: " + err.message);
       }
     }
-    sources.openrouter = { state: or.connected ? (noteSource.startsWith("live") ? "live" : "connected-unused") : "not-connected" };
+    sources.openrouter = { state: this.publicDemo ? "disabled" : or.connected ? (noteSource.startsWith("live") ? "live" : "connected-unused") : "not-connected" };
 
-    const audit = await auditKeys({ dirs: [this.appDir, join(process.env.HOME || "/home/sprite", ".config"), "/data"].filter(Boolean) });
+    let audit = await auditKeys({ dirs: [this.appDir, join(process.env.HOME || "/home/sprite", ".config"), "/data"].filter(Boolean) });
+    if (this.publicDemo) {
+      audit = {
+        clean: audit.clean,
+        findings: audit.findings.map((f) => ({ where: f.where, kind: f.kind || "provider credential" })),
+        checked: { envVars: audit.checked.envVars, files: audit.checked.files },
+        note: audit.note,
+      };
+    }
 
     const result = {
+      ...(this.publicDemo ? { publicScope: true } : {}),
       startedAt,
       finishedAt: new Date().toISOString(),
       trigger,
@@ -165,18 +178,35 @@ export class Agent {
   async #github(now) {
     const reg = this.registry;
     const before = reg.calls.length;
+    const pub = this.publicDemo;
+    const scope = pub ? " is:public" : "";
     const me = await reg.call("github", "user");
     const login = me.login;
     const [review, assigned, mentions, repos] = await Promise.all([
-      reg.call("github", `search/issues?q=${encodeURIComponent(`is:open is:pr review-requested:${login} archived:false`)}&per_page=20`),
-      reg.call("github", `search/issues?q=${encodeURIComponent(`is:open assignee:${login} archived:false`)}&per_page=20`),
-      reg.call("github", `search/issues?q=${encodeURIComponent(`is:open mentions:${login} archived:false`)}&per_page=20`),
-      reg.call("github", "user/repos?sort=pushed&per_page=8"),
+      reg.call("github", `search/issues?q=${encodeURIComponent(`is:open is:pr review-requested:${login} archived:false${scope}`)}&per_page=20`),
+      reg.call("github", `search/issues?q=${encodeURIComponent(`is:open assignee:${login} archived:false${scope}`)}&per_page=20`),
+      reg.call("github", `search/issues?q=${encodeURIComponent(`is:open mentions:${login} archived:false${scope}`)}&per_page=20`),
+      reg.call("github", pub ? "user/repos?visibility=public&sort=pushed&per_page=100" : "user/repos?sort=pushed&per_page=8"),
     ]);
     const items = [];
     const seen = new Set();
+    const allowed = new Set();
+    if (pub) {
+      for (const r of Array.isArray(repos) ? repos : []) {
+        if (validRepo(r?.full_name)) {
+          const yes = isPublicRepo(r);
+          reg.rememberVisibility(r.full_name, yes);
+          if (yes) allowed.add(r.full_name.toLowerCase());
+        }
+      }
+      const candidates = [...(review.items || []), ...(assigned.items || []), ...(mentions.items || [])].map(repoOf);
+      const unknown = [...new Set(candidates)].filter((r) => validRepo(r) && !allowed.has(r.toLowerCase())).slice(0, 20);
+      const checks = await Promise.all(unknown.map(async (r) => [r, await reg.repoIsPublic(r, { fresh: true })]));
+      for (const [r, yes] of checks) if (yes) allowed.add(r.toLowerCase());
+    }
     const push = (raw, kind) => {
       const repo = repoOf(raw);
+      if (pub && !allowed.has(repo.toLowerCase())) return;
       const key = `gh:${repo}#${raw.number}`;
       if (seen.has(key)) return;
       seen.add(key);
@@ -195,7 +225,7 @@ export class Agent {
     for (const r of mentions.items || []) push(r, "mention");
 
     // Open PRs in my own recently pushed repos that are not mine and not drafts: people waiting on the owner.
-    const own = (Array.isArray(repos) ? repos : []).filter((r) => !r.fork && !r.archived).slice(0, 5);
+    const own = (Array.isArray(repos) ? repos : []).filter((r) => !r.fork && !r.archived && (!pub || (isPublicRepo(r) && validRepo(r.full_name)))).slice(0, 5);
     const prLists = await Promise.all(own.map((r) =>
       reg.call("github", `repos/${r.full_name}/pulls?state=open&per_page=10`).then((prs) => ({ repo: r.full_name, prs })).catch(() => ({ repo: r.full_name, prs: [] }))
     ));
@@ -219,6 +249,17 @@ export class Agent {
       items,
       repos: own.map((r) => ({ name: r.full_name, pushedAt: r.pushed_at, openIssues: r.open_issues_count })),
     };
+  }
+
+  async canShow(sweep) {
+    if (!sweep || !sweep.publicScope) return false;
+    const repos = new Set([
+      ...(sweep.sources?.github?.repos || []).map((r) => r.name),
+      ...(sweep.items || []).map((i) => i.repo),
+      ...(sweep.cleared || []).map((i) => i.repo),
+    ]);
+    const checks = await Promise.all([...repos].map((r) => this.registry.repoIsPublic(r)));
+    return checks.every(Boolean);
   }
 
   async #box(now) {

@@ -47,6 +47,10 @@ export class Store {
   saveSweep(s) {
     const r = this.db.prepare("INSERT INTO sweeps (started_at, finished_at, trigger, headline, payload_json) VALUES (?, ?, ?, ?, ?)")
       .run(s.startedAt, s.finishedAt, s.trigger, s.headline, JSON.stringify(s));
+    if (s.publicScope) {
+      this.db.exec("DELETE FROM sweeps WHERE id NOT IN (SELECT id FROM sweeps ORDER BY id DESC LIMIT 200)");
+      this.db.exec("DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 200)");
+    }
     return Number(r.lastInsertRowid);
   }
 

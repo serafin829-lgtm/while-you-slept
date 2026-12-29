@@ -17,6 +17,14 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+export function isPublicRepo(r) {
+  return Boolean(r && r.private === false && (r.visibility == null || r.visibility === "public"));
+}
+
+export function validRepo(repo) {
+  return typeof repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(repo) && repo.split("/").every((x) => x !== "." && x !== "..");
+}
+
 export const PROVIDERS = ["github", "box", "openrouter"];
 
 const URL_RE = /https?:\/\/[^\s"'`<>]+\/v1\/gateway\/[a-z0-9_]+\/[^\s"'`<>\/]+/i;
@@ -77,7 +85,12 @@ export class ConnectorRegistry {
   }
 
   /** Perform one call through the gateway and record evidence (status, latency, path). */
-  async call(provider, path, { method = "GET", body, accept = "application/json", raw = false } = {}) {
+  async call(provider, path, { method = "GET", body, accept = "application/json", raw = false, verifyRepo = false } = {}) {
+    if (this.publicDemo && (method !== "GET" || provider !== "github")) {
+      const e = new Error("This public demo only reads public GitHub data");
+      e.code = "PUBLIC_DEMO";
+      throw e;
+    }
     const r = await this.resolve(provider);
     if (!r.connected) {
       const e = new Error(`${provider} connector not available to this Sprite`);
@@ -95,11 +108,11 @@ export class ConnectorRegistry {
         signal: AbortSignal.timeout(25_000),
       });
     } catch (err) {
-      this.record({ provider, method, path, status: 0, ms: Date.now() - started, error: err.name || "network" });
+      this.record({ provider, method, path: verifyRepo ? "repos/[visibility check]" : path, status: 0, ms: Date.now() - started, error: err.name || "network" });
       throw err;
     }
     const ms = Date.now() - started;
-    this.record({ provider, method, path, status: res.status, ms });
+    const entry = this.record({ provider, method, path: verifyRepo ? "repos/[visibility check]" : path, status: res.status, ms });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       const e = new Error(`${provider} gateway HTTP ${res.status}`);
@@ -108,12 +121,42 @@ export class ConnectorRegistry {
       throw e;
     }
     if (raw) return { text: await res.text(), headers: res.headers };
-    return res.json();
+    const data = await res.json();
+    if (verifyRepo && isPublicRepo(data)) entry.path = path;
+    return data;
+  }
+
+  rememberVisibility(repo, yes) {
+    this.visibility ??= new Map();
+    const key = repo.toLowerCase();
+    this.visibility.delete(key);
+    this.visibility.set(key, { at: Date.now(), value: Promise.resolve(Boolean(yes)) });
+    while (this.visibility.size > 300) this.visibility.delete(this.visibility.keys().next().value);
+  }
+
+  async repoIsPublic(repo, { fresh = false } = {}) {
+    this.visibility ??= new Map();
+    if (!validRepo(repo)) return false;
+    const key = repo.toLowerCase();
+    const hit = this.visibility.get(key);
+    if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.value;
+    const value = (async () => {
+      try {
+        const data = await this.call("github", "repos/" + repo, { verifyRepo: true });
+        return isPublicRepo(data) && String(data.full_name || "").toLowerCase() === key;
+      } catch { return false; }
+    })();
+    this.visibility.delete(key);
+    this.visibility.set(key, { at: Date.now(), value });
+    while (this.visibility.size > 300) this.visibility.delete(this.visibility.keys().next().value);
+    return value;
   }
 
   record(entry) {
-    this.calls.unshift({ at: new Date().toISOString(), ...entry });
+    const e = { at: new Date().toISOString(), ...entry };
+    this.calls.unshift(e);
     this.calls = this.calls.slice(0, 60);
+    return e;
   }
 }
 

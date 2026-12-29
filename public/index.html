@@ -94,6 +94,14 @@ section h2 { font-family: var(--serif); font-weight: 480; font-size: 26px; lette
 .tag.promised { background: #dce8e2; color: #234a3e; }
 .item-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .mini { font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--ink); white-space: nowrap; }
+.item-actions[hidden], .panel[hidden] { display: none; }
+main > section, main > aside { min-width: 0; }
+#repoList .kv { padding-bottom: 10px; }
+@media (max-width: 560px) {
+  main, .hero, .top { padding-left: 18px; padding-right: 18px; }
+  #repoList .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .sec-head { flex-wrap: wrap; gap: 4px 12px; }
+}
 .mini:hover { background: var(--paper-2); }
 .empty { padding: 28px 4px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
 
@@ -198,6 +206,8 @@ body.sweater .garland { display: block; text-align: center; font-size: 26px; let
     <div class="note" id="noteBox" hidden><p id="noteText"></p><small id="noteSrc"></small></div>
     <div class="list" id="list"><div class="empty">No sweep yet. Press “Run the sweep now”.</div></div>
     <div id="clearedBox"></div>
+    <p class="small" id="publicNotice" hidden style="margin-top:14px">Public demo: live, read-only data from public GitHub repositories. Visitors cannot change the saved desk.</p>
+    <div id="publicRepos" hidden style="margin-top:32px"><div class="sec-head"><h2>Public repositories checked</h2><span class="meta">GitHub · live</span></div><div id="repoList"></div></div>
   </section>
   <aside class="side">
     <div class="panel">
@@ -236,6 +246,7 @@ function tickClock() {
 }
 setInterval(tickClock, 15000); tickClock();
 
+let publicDemo = false;
 function kindLabel(k) { return { review: "review requested", assigned: "assigned to you", mention: "mentioned you", box: "changed in Box" }[k] || k; }
 
 function renderSweep(s) {
@@ -263,13 +274,24 @@ function renderSweep(s) {
           ${(it.reasons || []).filter(r => !/blocked on your review|assigned to you|mentioned|changed in Box/.test(r)).map(r => `<span class="tag">${esc(r)}</span>`).join("")}
         </div>
       </div>
-      <div class="item-actions">
+      <div class="item-actions" ${s.publicScope ? "hidden" : ""}>
         ${it.number ? `<button class="mini" data-promise='${esc(JSON.stringify({ repo: it.repo, number: it.number, title: it.title, url: it.url }))}'>I’ll handle it</button>` : ""}
         <button class="mini" data-decide="later" data-key="${esc(it.key)}">Later</button>
         <button class="mini" data-decide="dismissed" data-key="${esc(it.key)}">Dismiss</button>
       </div>
     </article>`).join("");
   $("clearedBox").innerHTML = s.cleared?.length ? `<p class="small" style="margin-top:14px">Cleared since the last sweep: ${s.cleared.map(c => esc(c.title)).join(" · ")}</p>` : "";
+  publicDemo = Boolean(s.publicScope);
+  $("publicNotice").hidden = !publicDemo;
+  const repos = s.sources?.github?.repos || [];
+  $("publicRepos").hidden = !publicDemo || !repos.length;
+  $("repoList").innerHTML = repos.map(r => {
+    const name = String(r.name || "");
+    const valid = /^[\w.-]+\/[\w.-]+$/.test(name);
+    const label = valid ? '<a href="https://github.com/' + esc(name) + '" target="_blank" rel="noopener">' + esc(name) + '</a>' : esc(name);
+    return '<div class="kv"><span style="overflow-wrap:anywhere">' + label + '</span><span class="s muted">' + esc(r.openIssues ?? 0) + ' open issues and PRs · ' + esc(fmtTime(r.pushedAt)) + '</span></div>';
+  }).join("");
+  if (publicDemo) $("promises").closest(".panel").hidden = true;
   renderEvidence(s.evidence || []);
   renderPromises(s.promises || []);
   if (s.audit) {
@@ -289,7 +311,8 @@ function renderPromises(ps) {
 async function loadConnectors() {
   const r = await (await fetch("/api/connectors")).json();
   const c = r.connectors || [];
-  $("connectors").innerHTML = c.map(x => `<span>${esc(x.provider)}</span><span class="s ${x.connected ? "live" : "muted"}">${x.connected ? "connected · " + esc(x.generation) : "not connected"}</span>`).join("");
+  if (r.publicDemo) { publicDemo = true; $("publicNotice").hidden = false; $("promises").closest(".panel").hidden = true; }
+  $("connectors").innerHTML = c.map(x => x.enabled === false && x.connected ? '<span>'+esc(x.provider)+'</span><span class="s muted">hidden in public demo</span>' : `<span>${esc(x.provider)}</span><span class="s ${x.connected ? "live" : "muted"}">${x.connected ? "connected · " + esc(x.generation) : "not connected"}</span>`).join("");
   const any = c.some(x => x.connected);
   const pill = $("runtimePill");
   pill.textContent = any ? "Sprite · connector live" : "no connector reachable";
@@ -307,7 +330,16 @@ async function loadLatest() {
 
 $("sweepBtn").onclick = async () => {
   const b = $("sweepBtn"); b.disabled = true; b.textContent = "Sweeping…";
-  try { const r = await (await fetch("/api/sweep", { method: "POST" })).json(); if (r.sweep) renderSweep(r.sweep); await loadLatest(); await loadConnectors(); }
+  try {
+    const r = await (await fetch("/api/sweep", { method: "POST" })).json();
+    if (r.sweep) renderSweep(r.sweep);
+    await loadLatest(); await loadConnectors();
+    if (r.cached || !r.ok) {
+      $("noteBox").hidden = false;
+      $("noteText").textContent = r.cached ? "Showing the latest live sweep saved on the Sprite. Another sweep is available in " + r.retryAfter + " seconds." : (r.error || "The sweep could not be completed.");
+      $("noteSrc").textContent = "public demo";
+    }
+  }
   finally { b.disabled = false; b.textContent = "Run the sweep now"; }
 };
 
@@ -323,7 +355,7 @@ $("proveBtn").onclick = async () => {
       const detail = p.provider === 'github' ? 'signed in as ' + sh.login : 'root folder “' + sh.folder + '” with ' + sh.items + ' items';
       return p.provider + ' answered through the connector in ' + p.ms + ' ms, ' + detail;
     });
-    $("noteBox").hidden = false; $("noteText").textContent = lines.join("  —  "); $("noteSrc").textContent = "live proof · " + new Date(r.at).toLocaleTimeString();
+    $("noteBox").hidden = false; $("noteText").textContent = lines.join("  —  "); $("noteSrc").textContent = (r.cached ? "recent proof · " : "live proof · ") + new Date(r.at).toLocaleTimeString();
   } finally { b.disabled = false; b.textContent = "Prove the connectors"; }
 };
 

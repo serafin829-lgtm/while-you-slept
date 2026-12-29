@@ -4,4 +4,5 @@ node_modules/
 *.db-shm
 .env
 SUBMISSION.md
+.wys-public-mode
 demo/raw/

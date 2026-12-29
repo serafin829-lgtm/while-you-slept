@@ -4,6 +4,8 @@
 
 Built for [Fly.io Hack-mas 2026](https://fly.io/hackmas/).
 
+**Live demo:** [https://while-you-slept-caqi3.sprites.app](https://while-you-slept-caqi3.sprites.app) · [Live connector proof](https://while-you-slept-caqi3.sprites.app/api/prove)
+
 ![While You Slept dashboard](demo/desktop.png)
 
 ## What it does
@@ -49,14 +51,26 @@ cd ~/while-you-slept
 bash scripts/deploy-on-sprite.sh
 ```
 
-The script checks the Node version, prints the connectors this Sprite can see, registers the `http` service on port 8080 with the database on the Sprite disk, and calls `/api/health`, `/api/connectors` and `/api/prove`. Then make the service URL public and open it.
+The script checks the Node version, prints the connectors this Sprite can see, registers the `http` service on port 8080 with the database on the Sprite disk, and calls `/api/health`, `/api/connectors` and `/api/prove`. Then run `sprite url update --auth public` from your own machine and open the URL.
+
+## Public demo and private installation
+
+Standalone live servers and the deployment script enable public demo mode by default. In this mode the app:
+
+- reads only repositories verified as public on GitHub, and checks their visibility again before showing saved results;
+- does not read Box files or call OpenRouter;
+- uses a separate database, so nothing saved by a private installation is served publicly;
+- rejects anonymous decisions and promises, and limits sweeps to one per minute; repeated requests return the latest saved sweep;
+- reuses connector proofs for 10 seconds and retains only the latest 200 sweeps.
+
+For a private installation that reads your private repositories and Box files, keep the Sprite URL private and deploy with `WYS_PUBLIC_DEMO=0 bash scripts/deploy-on-sprite.sh`. Only that private mode supports saved decisions and promises.
 
 Grant the GitHub connector (and Box / OpenRouter if you want them) to the Sprite in the Fly.io dashboard under Sprites → Connectors.
 
 ## Run locally
 
 ```bash
-npm test        # 10 checks against a local stand-in of the gateway
+npm test        # 15 checks against local stand-ins of the gateway
 WYS_MODE=demo PORT=8080 node src/server.mjs
 ```
 
@@ -78,13 +92,13 @@ The **Ugly sweater** button turns the desk into diagonal red-and-green wrapping 
 
 | Endpoint | What it returns |
 |---|---|
-| `GET /api/health` | runtime, boot time, sweeps stored, disk path, schedule |
+| `GET /api/health` | runtime, boot time, sweeps stored, persistence, schedule |
 | `GET /api/connectors` | which connectors this Sprite can reach, and how they were found |
 | `POST /api/sweep` | runs a sweep and returns the brief |
 | `GET /api/latest` | last sweep, history, promises, events |
 | `GET /api/prove` | one live call per connected provider, with latency |
-| `POST /api/decide` | `later`, `dismissed`, `done`, `clear` |
-| `POST /api/promise` | record "I'll handle it" for a repo issue or pull request |
+| `POST /api/decide` | private installation only: `later`, `dismissed`, `done`, `clear` |
+| `POST /api/promise` | private installation only: record "I'll handle it" for a repo issue or pull request |
 
 ## Stack
 
