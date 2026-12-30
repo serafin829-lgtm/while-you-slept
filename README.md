@@ -86,7 +86,7 @@ The audit scans environment variable names and values, and text files in the app
 
 ## Ugly sweater mode
 
-The **Ugly sweater** button turns the desk into diagonal red-and-green wrapping paper, yellow Comic Neue headlines with a red shadow, a pom-pom garland and dotted pink notes. It is our entry for the Ugliest Sweater Award.
+The **Ugly sweater** button turns the desk into diagonal red-and-green wrapping paper, yellow Comic Neue headlines with a red shadow, a pom-pom garland and dotted pink notes. It is only a visual theme.
 
 ## API
 
